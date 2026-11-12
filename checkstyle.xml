@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+    "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+    "https://checkstyle.org/dtds/configuration_1_3.dtd">
+
+<module name="Checker">
+
+    <module name="LineLength">
+        <property name="fileExtensions" value="java"/>
+        <property name="max" value="120"/>
+    </module>
+
+    <!-- Запрет символов табуляции -->
+    <module name="FileTabCharacter"/>
+
+    <!-- Проверка структуры Java-кода -->
+    <module name="TreeWalker">
+
+        <!-- Именование классов -->
+        <module name="TypeName"/>
+
+        <!-- Именование методов -->
+        <module name="MethodName"/>
+
+        <!-- Именование переменных -->
+        <module name="LocalVariableName"/>
+
+        <!-- Запрет импортов через звездочку -->
+        <module name="AvoidStarImport"/>
+
+        <!-- Проверка фигурных скобок -->
+        <module name="NeedBraces"/>
+
+        <!-- Запрет пустых блоков кода -->
+        <module name="EmptyBlock"/>
+
+        <!-- Проверка пробелов после запятых -->
+        <module name="WhitespaceAfter"/>
+
+    </module>
+
+</module>

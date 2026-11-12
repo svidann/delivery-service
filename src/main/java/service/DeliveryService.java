@@ -1,5 +1,8 @@
+
 package service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import model.Courier;
 import model.Customer;
 import model.Delivery;
@@ -8,6 +11,9 @@ import model.Package;
 import repository.DeliveryRepository;
 
 public class DeliveryService {
+
+    private static final Logger logger =
+            LoggerFactory.getLogger(DeliveryService.class);
 
     private final DeliveryRepository repository;
 
@@ -33,8 +39,8 @@ public class DeliveryService {
     }
 
     public void assignCourier(
-        Delivery delivery,
-        Courier courier) {
+            Delivery delivery,
+            Courier courier) {
 
         if (courier == null) {
             throw new IllegalArgumentException(
@@ -65,9 +71,22 @@ public class DeliveryService {
         DeliveryStatus currentStatus =
                 delivery.getStatus();
 
+        logger.info(
+                "Запрошено изменение статуса доставки. "
+                        + "Текущий статус: {}, новый статус: {}",
+                currentStatus,
+                newStatus
+        );
+
         if (!isValidTransition(
                 currentStatus,
                 newStatus)) {
+
+            logger.warn(
+                    "Некорректный переход статуса доставки: {} -> {}",
+                    currentStatus,
+                    newStatus
+            );
 
             throw new IllegalStateException(
                     "Недопустимый переход статуса: "
@@ -78,6 +97,11 @@ public class DeliveryService {
         }
 
         delivery.setStatus(newStatus);
+
+        logger.info(
+                "Статус доставки успешно изменен на {}",
+                newStatus
+        );
     }
 
     /**

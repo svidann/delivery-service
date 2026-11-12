@@ -1,11 +1,10 @@
-
 pipeline {
     agent any
 
     tools {
-            jdk 'JDK-25'
-            maven 'Maven-3.10'
-        }
+        jdk 'JDK-25'
+        maven 'Maven-3.10'
+    }
 
     stages {
         stage('Checkout') {
@@ -26,7 +25,14 @@ pipeline {
                 bat 'mvn -B clean compile'
             }
         }
-//commentar
+
+        stage('Static Analysis') {
+            steps {
+                echo 'Running Checkstyle static analysis.'
+                bat 'mvn -B checkstyle:check'
+            }
+        }
+
         stage('Test') {
             steps {
                 bat 'mvn -B test'
