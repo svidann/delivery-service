@@ -2,6 +2,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
+import java.util.List;
 
 import model.Courier;
 import model.Customer;
@@ -263,5 +264,47 @@ public class DeliveryServiceTest {
                 delivery.getStatus()
         );
     
-}
+        }
+
+        @Test
+        public void testCreateDeliverySaveError() {
+
+                DeliveryRepository repository =
+                        new DeliveryRepository() {
+
+                                @Override
+                                public void save(Delivery delivery) {
+                                throw new RuntimeException(
+                                        "Ошибка сохранения доставки"
+                                );
+                                }
+
+                                @Override
+                                public void delete(Delivery delivery) {
+                                }
+
+                                @Override
+                                public List<Delivery> findAll() {
+                                return List.of();
+                                }
+                        };
+
+                DeliveryService service =
+                        new DeliveryService(repository);
+
+                Customer customer =
+                        new Customer(1, "Анна", "+375291234567");
+
+                Package packageItem =
+                        new Package(1, "Документы", 2.5);
+
+                assertThrows(
+                        RuntimeException.class,
+                        () -> service.createDelivery(
+                                1,
+                                packageItem,
+                                customer
+                        )
+                );
+        }
 }
