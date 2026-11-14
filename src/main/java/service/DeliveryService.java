@@ -1,3 +1,4 @@
+
 package service;
 
 import org.slf4j.Logger;
@@ -32,7 +33,17 @@ public class DeliveryService {
                         customer
                 );
 
-        repository.save(delivery);
+        try {
+            repository.save(delivery);
+        } catch (RuntimeException e) {
+            logger.error(
+                    "Ошибка при сохранении доставки с ID {}",
+                    deliveryId,
+                    e
+            );
+
+            throw e;
+        }
 
         return delivery;
     }
