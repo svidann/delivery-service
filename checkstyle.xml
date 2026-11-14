@@ -10,32 +10,25 @@
         <property name="max" value="120"/>
     </module>
 
-    <!-- Запрет символов табуляции -->
     <module name="FileTabCharacter"/>
 
-    <!-- Проверка структуры Java-кода -->
+    <module name="RegexpSingleline">
+        <property name="format" value=";[ ]{2,}\S"/>
+        <property name="message" value="Too many spaces after semicolon"/>
+    </module>
+
     <module name="TreeWalker">
 
-        <!-- Именование классов -->
         <module name="TypeName"/>
-
-        <!-- Именование методов -->
         <module name="MethodName"/>
-
-        <!-- Именование переменных -->
         <module name="LocalVariableName"/>
 
-        <!-- Запрет импортов через звездочку -->
         <module name="AvoidStarImport"/>
-
-        <!-- Проверка фигурных скобок -->
         <module name="NeedBraces"/>
-
-        <!-- Запрет пустых блоков кода -->
         <module name="EmptyBlock"/>
 
-        <!-- Проверка пробелов после запятых -->
         <module name="WhitespaceAfter"/>
+        <module name="WhitespaceAround"/>
 
     </module>
 

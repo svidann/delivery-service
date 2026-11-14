@@ -1,7 +1,7 @@
-
 package service;
 
 import org.slf4j.Logger;
+//import java.util.*;
 import org.slf4j.LoggerFactory;
 import model.Courier;
 import model.Customer;
@@ -114,10 +114,8 @@ public class DeliveryService {
         );
     }
 
-    /**
-     * Отменяет доставку до передачи посылки курьеру на доставку.
-     * Отмена разрешена только для статусов CREATED и ASSIGNED.
-     */
+//Отмена разрешена только для статусов CREATED и ASSIGNED.
+
     public void cancelDelivery(Delivery delivery) {
         DeliveryStatus currentStatus = delivery.getStatus();
 
