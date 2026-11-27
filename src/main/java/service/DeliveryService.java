@@ -1,7 +1,7 @@
 package service;
 
+import monitoring.DeliveryMetrics;
 import org.slf4j.Logger;
-//import java.util.*;
 import org.slf4j.LoggerFactory;
 import model.Courier;
 import model.Customer;
@@ -21,21 +21,38 @@ public class DeliveryService {
         this.repository = repository;
     }
 
+    // Создание доставки
     public Delivery createDelivery(
             int deliveryId,
             Package packageItem,
             Customer customer) {
 
-        Delivery delivery =
-                new Delivery(
-                        deliveryId,
-                        packageItem,
-                        customer
-                );
+        DeliveryMetrics.operation();
 
         try {
+            Delivery delivery =
+                    new Delivery(
+                            deliveryId,
+                            packageItem,
+                            customer
+                    );
+
             repository.save(delivery);
+
+            DeliveryMetrics.success();
+            DeliveryMetrics.deliveryCreated();
+
+            logger.info(
+                    "Успешно создана доставка с ID {}",
+                    deliveryId
+            );
+
+            return delivery;
+
         } catch (RuntimeException e) {
+
+            DeliveryMetrics.error();
+
             logger.error(
                     "Ошибка при сохранении доставки с ID {}",
                     deliveryId,
@@ -44,37 +61,78 @@ public class DeliveryService {
 
             throw e;
         }
-
-        return delivery;
     }
 
+    // Назначение курьера
     public void assignCourier(
             Delivery delivery,
             Courier courier) {
 
-        if (courier == null) {
-            throw new IllegalArgumentException(
-                    "Курьер не может быть пустым"
+        DeliveryMetrics.operation();
+
+        try {
+            if (courier == null) {
+                throw new IllegalArgumentException(
+                        "Курьер не может быть пустым"
+                );
+            }
+
+            if (delivery.getStatus()
+                    != DeliveryStatus.CREATED) {
+
+                throw new IllegalStateException(
+                        "Курьера можно назначить только для новой доставки"
+                );
+            }
+
+            delivery.setCourier(courier);
+
+            updateStatus(
+                    delivery,
+                    DeliveryStatus.ASSIGNED
             );
-        }
 
-        if (delivery.getStatus()
-                != DeliveryStatus.CREATED) {
+            DeliveryMetrics.success();
 
-            throw new IllegalStateException(
-                    "Курьера можно назначить только для новой доставки"
+            logger.info(
+                    "Курьер успешно назначен"
             );
+
+        } catch (RuntimeException e) {
+
+            DeliveryMetrics.error();
+
+            logger.warn(
+                    "Ошибка назначения курьера: {}",
+                    e.getMessage()
+            );
+
+            throw e;
         }
-
-        delivery.setCourier(courier);
-
-        changeStatus(
-                delivery,
-                DeliveryStatus.ASSIGNED
-        );
     }
 
+    // Изменение статуса доставки
     public void changeStatus(
+            Delivery delivery,
+            DeliveryStatus newStatus) {
+
+        DeliveryMetrics.operation();
+
+        try {
+            updateStatus(delivery, newStatus);
+
+            DeliveryMetrics.success();
+
+        } catch (RuntimeException e) {
+
+            DeliveryMetrics.error();
+
+            throw e;
+        }
+    }
+
+    // Внутренняя логика изменения статуса
+    private void updateStatus(
             Delivery delivery,
             DeliveryStatus newStatus) {
 
@@ -91,6 +149,8 @@ public class DeliveryService {
         if (!isValidTransition(
                 currentStatus,
                 newStatus)) {
+
+            DeliveryMetrics.invalidStatus();
 
             logger.warn(
                     "Некорректный переход статуса доставки: {} -> {}",
@@ -114,22 +174,50 @@ public class DeliveryService {
         );
     }
 
-//Отмена разрешена только для статусов CREATED и ASSIGNED.
-
+    // Отмена доставки
     public void cancelDelivery(Delivery delivery) {
-        DeliveryStatus currentStatus = delivery.getStatus();
 
-        if (currentStatus != DeliveryStatus.CREATED
-                && currentStatus != DeliveryStatus.ASSIGNED) {
-            throw new IllegalStateException(
-                    "Отменить можно только новую доставку "
-                            + "или доставку с назначенным курьером"
+        DeliveryMetrics.operation();
+
+        try {
+            DeliveryStatus currentStatus =
+                    delivery.getStatus();
+
+            if (currentStatus != DeliveryStatus.CREATED
+                    && currentStatus != DeliveryStatus.ASSIGNED) {
+
+                DeliveryMetrics.invalidStatus();
+
+                throw new IllegalStateException(
+                        "Отменить можно только новую доставку "
+                                + "или доставку с назначенным курьером"
+                );
+            }
+
+            delivery.setStatus(
+                    DeliveryStatus.CANCELLED
             );
-        }
 
-        delivery.setStatus(DeliveryStatus.CANCELLED);
+            DeliveryMetrics.success();
+
+            logger.info(
+                    "Доставка успешно отменена"
+            );
+
+        } catch (RuntimeException e) {
+
+            DeliveryMetrics.error();
+
+            logger.warn(
+                    "Ошибка отмены доставки: {}",
+                    e.getMessage()
+            );
+
+            throw e;
+        }
     }
 
+    // Проверка допустимости перехода между статусами
     private boolean isValidTransition(
             DeliveryStatus currentStatus,
             DeliveryStatus newStatus) {

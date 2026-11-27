@@ -1,15 +1,24 @@
+import com.sun.net.httpserver.HttpServer;
 import model.Courier;
 import model.Customer;
 import model.Delivery;
 import model.DeliveryStatus;
 import model.Package;
+import monitoring.MetricsServer;
 import repository.DeliveryRepository;
 import repository.InMemoryDeliveryRepository;
 import service.DeliveryService;
 
+import java.io.IOException;
+import java.util.Scanner;
+
 public class Application {
 
-    public static void main(String[] args) {
+    public static void main(String[] args)
+            throws IOException {
+
+        // Запуск HTTP-сервера для Prometheus
+        HttpServer server = MetricsServer.start();
 
         DeliveryRepository repository =
                 new InMemoryDeliveryRepository();
@@ -37,74 +46,190 @@ public class Application {
                         0.5
                 );
 
-        Delivery delivery =
-                service.createDelivery(
-                        1,
-                        packageItem,
-                        customer
-                );
+        Delivery delivery = null;
 
-        System.out.println(
-                "Статус после создания: "
-                        + delivery.getStatus()
-        );
+        int deliveryId = 1;
 
-        service.assignCourier(
-                delivery,
-                courier
-        );
+        try (Scanner scanner = new Scanner(System.in)) {
 
-        System.out.println(
-                "Статус после назначения курьера: "
-                        + delivery.getStatus()
-        );
+            boolean running = true;
 
-        service.changeStatus(
-                delivery,
-                DeliveryStatus.PICKED_UP
-        );
+            while (running) {
 
-        System.out.println(
-                "Статус после получения посылки: "
-                        + delivery.getStatus()
-        );
+                System.out.println();
+                System.out.println("=== СЛУЖБА ДОСТАВКИ ===");
+                System.out.println("1. Создать доставку");
+                System.out.println("2. Назначить курьера");
+                System.out.println("3. Получить посылку");
+                System.out.println("4. Отправить посылку");
+                System.out.println("5. Завершить доставку");
+                System.out.println("6. Отменить доставку");
+                System.out.println("7. Некорректное изменение статуса");
+                System.out.println("8. Показать текущий статус");
+                System.out.println("0. Выход");
+                System.out.print("Выберите действие: ");
 
-        service.changeStatus(
-                delivery,
-                DeliveryStatus.IN_TRANSIT
-        );
+                if (!scanner.hasNextLine()) {
+                    break;
+                }
 
-        System.out.println(
-                "Статус во время доставки: "
-                        + delivery.getStatus()
-        );
+                String choice = scanner.nextLine();
 
-        service.changeStatus(
-                delivery,
-                DeliveryStatus.DELIVERED
-        );
+                if ("0".equals(choice)) {
+                    running = false;
+                    continue;
+                }
 
-        System.out.println(
-                "Статус после доставки: "
-                        + delivery.getStatus()
-        );
+                try {
 
-        System.out.println();
-        System.out.println(
-                "Проверка недопустимого перехода:"
-        );
+                    // Создание новой доставки
+                    if ("1".equals(choice)) {
 
-        try {
+                        delivery = service.createDelivery(
+                                deliveryId++,
+                                packageItem,
+                                customer
+                        );
 
-            service.changeStatus(
-                    delivery,
-                    DeliveryStatus.CREATED
-            );
+                        System.out.println(
+                                "Статус после создания: "
+                                        + delivery.getStatus()
+                        );
 
-        } catch (IllegalStateException e) {
+                        continue;
+                    }
+
+                    if (delivery == null) {
+
+                        System.out.println(
+                                "Сначала создайте доставку"
+                        );
+
+                        continue;
+                    }
+
+                    switch (choice) {
+
+                        // Назначение курьера
+                        case "2":
+
+                            service.assignCourier(
+                                    delivery,
+                                    courier
+                            );
+
+                            System.out.println(
+                                    "Статус после назначения курьера: "
+                                            + delivery.getStatus()
+                            );
+
+                            break;
+
+                        // Получение посылки
+                        case "3":
+
+                            service.changeStatus(
+                                    delivery,
+                                    DeliveryStatus.PICKED_UP
+                            );
+
+                            System.out.println(
+                                    "Статус после получения посылки: "
+                                            + delivery.getStatus()
+                            );
+
+                            break;
+
+                        // Отправка посылки
+                        case "4":
+
+                            service.changeStatus(
+                                    delivery,
+                                    DeliveryStatus.IN_TRANSIT
+                            );
+
+                            System.out.println(
+                                    "Статус во время доставки: "
+                                            + delivery.getStatus()
+                            );
+
+                            break;
+
+                        // Завершение доставки
+                        case "5":
+
+                            service.changeStatus(
+                                    delivery,
+                                    DeliveryStatus.DELIVERED
+                            );
+
+                            System.out.println(
+                                    "Статус после доставки: "
+                                            + delivery.getStatus()
+                            );
+
+                            break;
+
+                        // Отмена доставки
+                        case "6":
+
+                            service.cancelDelivery(delivery);
+
+                            System.out.println(
+                                    "Статус после отмены: "
+                                            + delivery.getStatus()
+                            );
+
+                            break;
+
+                        // Проверка недопустимого перехода
+                        case "7":
+
+                            System.out.println(
+                                    "Проверка недопустимого перехода:"
+                            );
+
+                            service.changeStatus(
+                                    delivery,
+                                    DeliveryStatus.CREATED
+                            );
+
+                            break;
+
+                        // Просмотр текущего статуса
+                        case "8":
+
+                            System.out.println(
+                                    "Текущий статус доставки: "
+                                            + delivery.getStatus()
+                            );
+
+                            break;
+
+                        default:
+
+                            System.out.println(
+                                    "Неизвестная команда"
+                            );
+
+                            break;
+                    }
+
+                } catch (RuntimeException e) {
+
+                    System.out.println(
+                            "Ошибка: " + e.getMessage()
+                    );
+                }
+            }
+
+        } finally {
+
+            // Остановка HTTP-сервера при выходе
+            server.stop(0);
 
             System.out.println(
-                    e.getMessage()
+                    "Приложение завершено"
             );
         }
     }
