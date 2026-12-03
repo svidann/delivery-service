@@ -1,5 +1,11 @@
 package service;
 
+import config.ApplicationConfig;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import monitoring.DeliveryMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,8 +23,24 @@ public class DeliveryService {
 
     private final DeliveryRepository repository;
 
+    private final ApplicationConfig config;
+
+    private final List<Delivery> assignedDeliveries =
+            new ArrayList<>();
+
+    // Конструктор для совместимости с предыдущими ЛР
     public DeliveryService(DeliveryRepository repository) {
+
+        this(repository, ApplicationConfig.load());
+    }
+
+    // Конструктор с передачей конфигурации
+    public DeliveryService(
+            DeliveryRepository repository,
+            ApplicationConfig config) {
+
         this.repository = repository;
+        this.config = config;
     }
 
     // Создание доставки
@@ -85,6 +107,9 @@ public class DeliveryService {
                 );
             }
 
+            // Проверка лимита заказов курьера
+            checkCourierLimit(courier);
+
             delivery.setCourier(courier);
 
             updateStatus(
@@ -92,10 +117,19 @@ public class DeliveryService {
                     DeliveryStatus.ASSIGNED
             );
 
+            // Добавление доставки в список назначенных
+            assignedDeliveries.add(delivery);
+
             DeliveryMetrics.success();
 
             logger.info(
                     "Курьер успешно назначен"
+            );
+
+            logger.info(
+                    "Активных заказов курьера: {} из {}",
+                    getActiveCourierOrders(courier),
+                    config.getMaxCourierOrders()
             );
 
         } catch (RuntimeException e) {
@@ -108,6 +142,179 @@ public class DeliveryService {
             );
 
             throw e;
+        }
+    }
+
+    // Подсчет активных заказов курьера
+    public long getActiveCourierOrders(Courier courier) {
+
+        return assignedDeliveries.stream()
+                .filter(delivery ->
+                        delivery.getCourier() != null)
+                .filter(delivery ->
+                        delivery.getCourier().getId()
+                                == courier.getId())
+                .filter(delivery ->
+                        delivery.getStatus()
+                                != DeliveryStatus.DELIVERED)
+                .filter(delivery ->
+                        delivery.getStatus()
+                                != DeliveryStatus.CANCELLED)
+                .count();
+    }
+
+    // Проверка максимального количества заказов
+    private void checkCourierLimit(Courier courier) {
+
+        long activeOrders =
+                getActiveCourierOrders(courier);
+
+        if (activeOrders >= config.getMaxCourierOrders()) {
+
+            logger.warn(
+                    "Достигнут лимит заказов курьера. "
+                            + "Активных заказов: {}, лимит: {}",
+                    activeOrders,
+                    config.getMaxCourierOrders()
+            );
+
+            throw new IllegalStateException(
+                    "Достигнут максимальный лимит заказов курьера: "
+                            + config.getMaxCourierOrders()
+            );
+        }
+    }
+
+    // Расчет базовой стоимости доставки
+    public BigDecimal calculateDeliveryCost() {
+
+        DeliveryMetrics.operation();
+
+        try {
+            BigDecimal cost =
+                    config.getBaseDeliveryCost();
+
+            logger.info(
+                    "Рассчитана базовая стоимость доставки: {} BYN",
+                    cost
+            );
+
+            DeliveryMetrics.success();
+
+            return cost;
+
+        } catch (RuntimeException e) {
+
+            DeliveryMetrics.error();
+
+            logger.error(
+                    "Ошибка расчета стоимости доставки",
+                    e
+            );
+
+            throw e;
+        }
+    }
+
+    // Переназначение доставки другому курьеру
+    public void reassignCourier(
+            Delivery delivery,
+            Courier newCourier,
+            String providedToken) {
+
+        DeliveryMetrics.operation();
+
+        try {
+
+            // Проверка секретного ключа
+            validateAdminToken(providedToken);
+
+            if (newCourier == null) {
+
+                throw new IllegalArgumentException(
+                        "Новый курьер не может быть пустым"
+                );
+            }
+
+            if (delivery.getStatus()
+                    != DeliveryStatus.ASSIGNED) {
+
+                throw new IllegalStateException(
+                        "Переназначение разрешено только "
+                                + "для статуса ASSIGNED"
+                );
+            }
+
+            if (delivery.getCourier() != null
+                    && delivery.getCourier().getId()
+                            == newCourier.getId()) {
+
+                throw new IllegalArgumentException(
+                        "Этот курьер уже назначен"
+                );
+            }
+
+            // Проверка лимита нового курьера
+            checkCourierLimit(newCourier);
+
+            // Переназначение доставки
+            delivery.setCourier(newCourier);
+
+            if (!assignedDeliveries.contains(delivery)) {
+                assignedDeliveries.add(delivery);
+            }
+
+            DeliveryMetrics.success();
+
+            logger.info(
+                    "Заказ успешно переназначен другому курьеру"
+            );
+
+            logger.info(
+                    "Активных заказов нового курьера: {} из {}",
+                    getActiveCourierOrders(newCourier),
+                    config.getMaxCourierOrders()
+            );
+
+        } catch (RuntimeException e) {
+
+            DeliveryMetrics.error();
+
+            logger.warn(
+                    "Ошибка переназначения курьера: {}",
+                    e.getMessage()
+            );
+
+            throw e;
+        }
+    }
+
+    // Проверка секретного ключа администратора
+    private void validateAdminToken(String providedToken) {
+
+        String expectedToken =
+                System.getenv("DELIVERY_ADMIN_TOKEN");
+
+        if (expectedToken == null
+                || expectedToken.isBlank()
+                || providedToken == null
+                || providedToken.isBlank()) {
+
+            throw new SecurityException(
+                    "Не предоставлен ключ доступа"
+            );
+        }
+
+        boolean validToken = MessageDigest.isEqual(
+                expectedToken.getBytes(StandardCharsets.UTF_8),
+                providedToken.getBytes(StandardCharsets.UTF_8)
+        );
+
+        if (!validToken) {
+
+            throw new SecurityException(
+                    "Недействительный ключ доступа"
+            );
         }
     }
 
